@@ -1,0 +1,179 @@
+name: Build and release Tailscale Light
+
+# Runs nightly. When Tailscale publishes a new stable Android release (an even
+# minor version such as 1.106.x), this applies the Light changes from main on
+# top of Tailscale's release tag, builds an arm64 APK and publishes it as a
+# GitHub release named v<version>. If the Light changes no longer apply, it
+# opens an issue instead.
+on:
+  schedule:
+    - cron: "17 7 * * *" # 07:17 UTC, about 2 AM in New York
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: 'Tailscale tag to build (like 1.106.5-t051131ddb-ga2299de8f), "latest" for the newest stable tag, or "main" for this repo''s main branch as it is (no release)'
+        required: false
+        default: "latest"
+      release_name:
+        description: "Release name, like v1.106.5. Leave empty to use v<Tailscale version>."
+        required: false
+        default: ""
+      force:
+        description: "Build and release even if a release with that name exists (it is replaced)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: light-release
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/tailscale/tailscale-android.git
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUT_UPSTREAM: ${{ inputs.upstream || 'latest' }}
+      INPUT_RELEASE_NAME: ${{ inputs.release_name }}
+      INPUT_FORCE: ${{ inputs.force && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Pick the Tailscale version to build
+        id: pick
+        run: |
+          set -euo pipefail
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch --quiet --tags upstream main
+          echo "main_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+          if [ "$INPUT_UPSTREAM" = "main" ]; then
+            echo "source=main" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$INPUT_UPSTREAM" = "latest" ]; then
+            # Stable Tailscale releases have an even minor version, like 1.106.5-t<hash>-g<hash>.
+            tag=$(git tag -l '1.*-t*' \
+              | grep -E '^1\.[0-9]*[02468]\.[0-9]+-t[0-9a-f]+-g[0-9a-f]+$' \
+              | sort -t- -k1,1V | tail -n 1)
+          else
+            tag="$INPUT_UPSTREAM"
+          fi
+          if [ -z "$tag" ] || ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::Tailscale tag '$tag' was not found."
+            exit 1
+          fi
+          version="${tag%%-t*}"
+          name="${INPUT_RELEASE_NAME:-v$version}"
+          echo "source=tag" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$name" >/dev/null 2>&1 && [ "$INPUT_FORCE" != "true" ]; then
+            echo "Release $name already exists, nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Building $name from Tailscale tag $tag."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply the Light changes to Tailscale's release
+        if: steps.pick.outputs.build == 'true' && steps.pick.outputs.source == 'tag'
+        env:
+          TAG: ${{ steps.pick.outputs.tag }}
+        run: |
+          set -euo pipefail
+          base=$(git merge-base HEAD upstream/main)
+          # Everything this repo changes outside .github is the Light patch.
+          git diff "$base" HEAD -- . ':(exclude).github' > "$RUNNER_TEMP/light.patch"
+          git checkout --quiet --detach "$TAG^{}"
+          git apply --3way "$RUNNER_TEMP/light.patch"
+          git -c user.name="tailscale-light-bot" -c user.email="actions@users.noreply.github.com" \
+            commit --quiet -m "Apply Tailscale Light changes from main"
+
+      - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+        if: steps.pick.outputs.build == 'true'
+        with:
+          go-version-file: "go.mod"
+      - uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
+        if: steps.pick.outputs.build == 'true'
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install the signing key
+        if: steps.pick.outputs.build == 'true'
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.LIGHT_SIGNING_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_KEYSTORE" ]; then
+            echo "::warning::LIGHT_SIGNING_KEYSTORE is not set, so this APK gets a throwaway key and won't install over earlier releases."
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          echo "$SIGNING_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+
+      # The Light Phone III is arm64. Older Tailscale tags ignore GOMOBILE_TARGET and build every ABI.
+      - name: Build APK
+        if: steps.pick.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          make tailscale-debug.apk GOMOBILE_TARGET=android/arm64
+          cp tailscale-debug.apk tailscale-light.apk
+          grep -E '^VERSION_(SHORT|LONG)=' tailscale.version
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.pick.outputs.build == 'true'
+        with:
+          name: tailscale-light-apk
+          path: tailscale-light.apk
+
+      - name: Publish the release
+        if: steps.pick.outputs.build == 'true' && steps.pick.outputs.source == 'tag'
+        env:
+          NAME: ${{ steps.pick.outputs.name }}
+          TAG: ${{ steps.pick.outputs.tag }}
+          VERSION: ${{ steps.pick.outputs.version }}
+          MAIN_SHA: ${{ steps.pick.outputs.main_sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "$NAME" >/dev/null 2>&1; then
+            gh release delete "$NAME" --yes --cleanup-tag
+          fi
+          {
+            echo "**Beta.** An unofficial build that is still being tested. Provided as is, without warranty: see the Disclaimer in the README."
+            echo
+            echo "Built from Tailscale's Android release tag \`$TAG\` with the Light changes from this repo's main branch at $MAIN_SHA."
+            echo
+            echo "Install: drag \`tailscale-light.apk\` into the Light Phone manager app, or run \`adb install -r tailscale-light.apk\`."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$NAME" tailscale-light.apk \
+            --target "$MAIN_SHA" \
+            --title "Tailscale Light $VERSION (beta)" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Open an issue if the nightly build failed
+        if: failure() && github.event_name == 'schedule'
+        env:
+          TAG: ${{ steps.pick.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly build failed for Tailscale ${TAG:-unknown}"
+          if [ -z "$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[].number')" ]; then
+            gh issue create --title "$title" --body "The nightly Tailscale Light build failed. If the Light changes no longer apply to Tailscale's new release, update main and run the workflow again. Run: $RUN_URL"
+          fi

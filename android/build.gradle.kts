@@ -26,7 +26,8 @@ android {
     targetSdk = providers.gradleProperty("androidApiLevel").get().toInt()
 
     versionCode = computeVersionCode()
-    versionName = getVersionProperty("VERSION_LONG")
+    // A short version like 1.106.5 reads cleanly in the Light Phone manager.
+    versionName = getVersionProperty("VERSION_SHORT")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     buildConfigField(
