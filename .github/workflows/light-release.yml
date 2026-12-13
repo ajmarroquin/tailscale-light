@@ -41,6 +41,8 @@ jobs:
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
+      # Keeps gh on this repo even though an "upstream" remote is added.
+      GH_REPO: ${{ github.repository }}
       INPUT_UPSTREAM: ${{ inputs.upstream || 'latest' }}
       INPUT_RELEASE_NAME: ${{ inputs.release_name }}
       INPUT_FORCE: ${{ inputs.force && 'true' || 'false' }}
