@@ -20,6 +20,8 @@ android {
   compileSdk = providers.gradleProperty("androidCompileSdk").get().toInt()
 
   defaultConfig {
+    // Tailscale Light installs beside the stock Tailscale app.
+    applicationId = "com.tailscalelight.android"
     minSdk = 26
     targetSdk = providers.gradleProperty("androidApiLevel").get().toInt()
 

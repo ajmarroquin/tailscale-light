@@ -10,7 +10,6 @@ import android.window.OnBackInvokedDispatcher
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.tailscale.ipn.R
 import com.tailscale.ipn.ui.navigation.PeerDetailsRoute
+import com.tailscale.ipn.ui.theme.isLightDark
 import com.tailscale.ipn.ui.theme.listItem
 import com.tailscale.ipn.ui.util.Lists
 import com.tailscale.ipn.ui.viewModel.MainViewModel
@@ -87,7 +87,7 @@ fun SearchView(
   val listState = rememberLazyListState()
 
   val noResultsBackground =
-      if (isSystemInDarkTheme()) {
+      if (isLightDark()) {
         MaterialTheme.colorScheme.surface // color for dark mode
       } else {
         MaterialTheme.colorScheme.surfaceContainer // color for light mode

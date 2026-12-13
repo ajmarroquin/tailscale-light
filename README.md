@@ -1,3 +1,40 @@
+# Tailscale Light
+
+Tailscale's open-source Android client, restyled for the Light Phone III and meant for sideloading.
+
+- **What changed:** a black-and-white theme, larger text, the name "Tailscale Light", and its own app ID (`com.tailscalelight.android`) so it can sit beside the stock Tailscale app. Everything else, including the Go networking core and the VPN service, is Tailscale's own code.
+- **Not affiliated with Tailscale Inc. or The Light Phone, Inc.** Tailscale's code is under the BSD-3-Clause license in [LICENSE](LICENSE).
+
+## Install on a Light Phone III
+
+1. Get `tailscale-light.apk` from this repo's Actions run or Releases.
+2. On the phone, set Developer options → External tools → **All tools**.
+3. Install the APK with the Light Phone manager app (drag and drop) or `adb install -r tailscale-light.apk`.
+4. Open Tailscale Light and sign in. If the usual sign-in page won't open on the phone, use **Use an auth key** from the menu (make a key in the Tailscale admin console under Settings → Keys) or the QR code option and scan it from another device.
+5. The first connect asks for Android's VPN permission. If no prompt appears, run `adb shell appops set com.tailscalelight.android ACTIVATE_VPN allow` and try again.
+
+APKs built by GitHub Actions are signed with a fresh debug key each run, so installing a newer build over an older one may fail with a signature error. Uninstall the old one first, or set up a fixed signing key.
+
+## Build
+
+Run the **Build Tailscale Light APK** workflow from the Actions tab, or locally:
+
+```
+make tailscale-debug.apk GOMOBILE_TARGET=android/arm64
+```
+
+## Staying current with Tailscale
+
+```
+git remote add upstream https://github.com/tailscale/tailscale-android.git
+git fetch upstream
+git merge upstream/main
+```
+
+The Light changes live mostly in `android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt`, so merges should rarely conflict.
+
+---
+
 # Tailscale Android Client
 
 https://tailscale.com
