@@ -236,12 +236,14 @@ fun MainView(
             if (pending.isNotEmpty()) {
               TaildropBannerView(viewModel = viewModel.pendingTaildrop)
             }
-            PeerList(
-                viewModel = viewModel,
-                onNavigateToPeerDetails = navigation.onNavigateToPeerDetails,
-                onSearchBarClick = navigation.onNavigateToSearch,
-                onSearch = { viewModel.searchPeers(it) },
-            )
+            if (com.tailscale.ipn.light.LightPhone.SHOW_PEER_LIST) {
+              PeerList(
+                  viewModel = viewModel,
+                  onNavigateToPeerDetails = navigation.onNavigateToPeerDetails,
+                  onSearchBarClick = navigation.onNavigateToSearch,
+                  onSearch = { viewModel.searchPeers(it) },
+              )
+            }
           }
           Ipn.State.NoState,
           Ipn.State.Starting -> StartingView()

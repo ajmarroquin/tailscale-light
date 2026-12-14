@@ -23,6 +23,11 @@ on:
         type: boolean
         required: false
         default: false
+      test:
+        description: "Test build: publish as a pre-release named v<version>-test.<run number>, which never shows as the latest release"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -46,10 +51,12 @@ jobs:
       INPUT_UPSTREAM: ${{ inputs.upstream || 'latest' }}
       INPUT_RELEASE_NAME: ${{ inputs.release_name }}
       INPUT_FORCE: ${{ inputs.force && 'true' || 'false' }}
+      INPUT_TEST: ${{ inputs.test && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: main
+          # Nightly builds use main. A run started by hand uses the branch it was started on.
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
           fetch-depth: 0
 
       - name: Pick the Tailscale version to build
@@ -80,6 +87,9 @@ jobs:
           fi
           version="${tag%%-t*}"
           name="${INPUT_RELEASE_NAME:-v$version}"
+          if [ "$INPUT_TEST" = "true" ] && [ -z "$INPUT_RELEASE_NAME" ]; then
+            name="v$version-test.$GITHUB_RUN_NUMBER"
+          fi
           echo "source=tag" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -166,14 +176,22 @@ jobs:
           {
             echo "**Beta.** An unofficial build that is still being tested. Provided as is, without warranty: see the Disclaimer in the README."
             echo
-            echo "Built from Tailscale's Android release tag \`$TAG\` with the Light changes from this repo's main branch at $MAIN_SHA."
+            echo "Built from Tailscale's Android release tag \`$TAG\` with the Light changes from this repo at $MAIN_SHA."
             echo
             echo "Install: drag \`tailscale-light.apk\` into the Light Phone manager app, or run \`adb install -r tailscale-light.apk\`."
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "$NAME" tailscale-light.apk \
-            --target "$MAIN_SHA" \
-            --title "Tailscale Light $VERSION (beta)" \
-            --notes-file "$RUNNER_TEMP/notes.md"
+          if [ "$INPUT_TEST" = "true" ]; then
+            gh release create "$NAME" tailscale-light.apk \
+              --target "$MAIN_SHA" \
+              --prerelease \
+              --title "Tailscale Light $VERSION test build" \
+              --notes "Test build from branch ${GITHUB_REF_NAME} at $MAIN_SHA, on Tailscale's tag \`$TAG\`. Not for general use."
+          else
+            gh release create "$NAME" tailscale-light.apk \
+              --target "$MAIN_SHA" \
+              --title "Tailscale Light $VERSION (beta)" \
+              --notes-file "$RUNNER_TEMP/notes.md"
+          fi
 
       - name: Open an issue if the nightly build failed
         if: failure() && github.event_name == 'schedule'
