@@ -104,8 +104,14 @@ jobs:
           git diff "$base" HEAD -- . ':(exclude).github' ':(exclude)README.md' > "$RUNNER_TEMP/light.patch"
           git checkout --quiet --detach "$TAG^{}"
           git apply --3way "$RUNNER_TEMP/light.patch"
+          # Tailscale's release branches build every phone type. The Light Phone III is
+          # arm64, so build only that and keep the APK small.
+          if ! grep -q 'GOMOBILE_TARGET' Makefile; then
+            sed -i 's|gomobile bind -target android |gomobile bind -target android/arm64 |' Makefile
+            grep -q 'gomobile bind -target android/arm64 ' Makefile || echo "::warning::Couldn't limit the build to arm64."
+          fi
           git -c user.name="tailscale-light-bot" -c user.email="actions@users.noreply.github.com" \
-            commit --quiet -m "Apply Tailscale Light changes from main"
+            commit --quiet -am "Apply Tailscale Light changes from main"
 
       - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
         if: steps.pick.outputs.build == 'true'
@@ -130,7 +136,7 @@ jobs:
           mkdir -p "$HOME/.android"
           echo "$SIGNING_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
 
-      # The Light Phone III is arm64. Older Tailscale tags ignore GOMOBILE_TARGET and build every ABI.
+      # The Light Phone III is arm64.
       - name: Build APK
         if: steps.pick.outputs.build == 'true'
         run: |
