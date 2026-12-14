@@ -33,8 +33,9 @@ object LightPhone {
   fun handleWheel(activity: Activity, event: KeyEvent): Boolean {
     val direction =
         when (event.keyCode) {
-          KEYCODE_WHEEL_CW -> 1
-          KEYCODE_WHEEL_CCW -> -1
+          // Tested on a Light Phone III: counterclockwise brightens, matching LightOS.
+          KEYCODE_WHEEL_CCW -> 1
+          KEYCODE_WHEEL_CW -> -1
           else -> return false
         }
     // Consume key-up too, so nothing else reacts to the same turn.
