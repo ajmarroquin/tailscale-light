@@ -1,12 +1,9 @@
 version: 2
 
 updates:
-  - package-ecosystem: "gradle"
-    directory: "/android"
-    schedule:
-      interval: "monthly"
-    cooldown:
-      default-days: 14
+  ## Tailscale Light: Android libraries follow Tailscale's own release tags.
+  ## The nightly build applies main's changes on top of those tags, so a
+  ## library bump merged here would override the versions Tailscale tested.
 
   ## Go dependencies are managed through the OSS sync process rather
   ## than updated independently by Dependabot
