@@ -705,6 +705,12 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  // Tailscale Light: the Light Phone's scroll wheel changes brightness, as it does elsewhere.
+  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+    if (com.tailscale.ipn.light.LightPhone.handleWheel(this, event)) return true
+    return super.dispatchKeyEvent(event)
+  }
+
   override fun onResume() {
     super.onResume()
     val restrictionsManager =
